@@ -1,36 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🏢 MosRoom - ระบบจองห้องประชุมออนไลน์
 
-## Getting Started
+**MosRoom** คือระบบบริหารจัดการและจองห้องประชุมออนไลน์ ที่พัฒนาขึ้นเพื่อให้องค์กรหรือทีมงานสามารถจองห้องประชุมได้อย่างสะดวกรวดเร็ว โดยมีระบบจัดการแบบรวมศูนย์ที่ออกแบบมาให้ใช้งานง่าย (User-Friendly) สวยงาม และรองรับการแสดงผลบนทุกอุปกรณ์ (Responsive Design)
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## 🛠 เทคโนโลยีที่ใช้ (Tech Stack)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+*   **Frontend (หน้าบ้าน):**
+    *   [Next.js](https://nextjs.org/) (App Router) - React Framework หลักในการพัฒนา
+    *   [Tailwind CSS](https://tailwindcss.com/) - จัดการสไตล์และ Layout
+    *   [HeroUI (NextUI)](https://heroui.com/) - UI Components ที่มีความสวยงามและทันสมัย
+    *   [Lucide React](https://lucide.dev/) - ไอคอนระบบ
+*   **Backend (หลังบ้าน):**
+    *   Next.js API Routes - จัดการ API ฝั่งเซิร์ฟเวอร์
+    *   [Prisma ORM](https://www.prisma.io/) - จัดการและเชื่อมต่อฐานข้อมูล
+    *   **Database:** TiDB / MySQL
+*   **เครื่องมืออื่นๆ:**
+    *   `react-hook-form` & `zod` - จัดการ Form และตรวจสอบความถูกต้องของข้อมูล (Validation)
+    *   `bcryptjs` & `jose` - จัดการรหัสผ่านและ JWT Authentication
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## ✨ ฟีเจอร์หลัก (Key Features)
 
-## Learn More
+### 🔐 ระบบบัญชีผู้ใช้ (Authentication)
+*   เข้าสู่ระบบอย่างปลอดภัยด้วย Email หรือ Username พร้อมรหัสผ่าน
+*   แบ่งสิทธิ์การใช้งานชัดเจนเป็น **ผู้ใช้งานทั่วไป (User)** และ **ผู้ดูแลระบบ (Admin)**
 
-To learn more about Next.js, take a look at the following resources:
+### 👤 สำหรับผู้ใช้งานทั่วไป (User)
+*   **ระบบค้นหาห้องประชุม:** สามารถดูรายชื่อห้อง ค้นหาตามชื่อ/สถานที่ ทั้งในรูปแบบการ์ด (Card View) และรูปแบบตารางเวลา (Timeline View)
+*   **จองห้องประชุมได้ทันที:** ผู้ใช้สามารถกดจองห้องประชุมได้ด้วยตนเอง **(ระบบจะอนุมัติทันทีโดยอัตโนมัติ)** ระบบมีการตรวจสอบเวลาที่ทับซ้อน (Overlap) ป้องกันการจองซ้ำ
+*   **สถานะการจองแบบเรียลไทม์:** ในหน้า "การจองของฉัน" ระบบจะคำนวณจากเวลาปัจจุบันและแสดงสถานะให้ทันทีว่า *ยังไม่เริ่ม*, *เริ่มแล้ว*, หรือ *เสร็จสิ้น*
+*   **จัดการการจองของตัวเอง:** สามารถแก้ไขรายละเอียดการจอง (เช่น จำนวนคน, หัวข้อ) หรือกดลบ/ยกเลิกการจองได้เอง
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 👑 สำหรับผู้ดูแลระบบ (Admin)
+*   **Dashboard สรุปผล:** ดูสถิติการใช้งานรวม เช่น จำนวนผู้ใช้, จำนวนห้อง, และจำนวนการจองในวันนี้
+*   **การจัดการห้องประชุม (Room Management):** สามารถ เพิ่ม, แก้ไขข้อมูล (ความจุ, อุปกรณ์), ลบ, และเปลี่ยนสถานะห้องประชุม (เปิดใช้งาน / ปิดปรับปรุง)
+*   **การจัดการการจอง (Booking Management):** สามารถดูประวัติการจองของทุกคนในระบบ แก้ไขรายละเอียดการจองแทนผู้ใช้งาน หรือยกเลิกการจองได้
+*   **การจัดการผู้ใช้งาน (User Management):** สามารถ เพิ่มผู้ใช้ใหม่, แก้ไขข้อมูล/รหัสผ่าน, ระงับการใช้งานชั่วคราว, จัดการสิทธิ์, และ ลบผู้ใช้งานออกจากระบบได้ (โดยระบบจะทำการลบข้อมูลการจองที่เกี่ยวข้องออกให้ด้วย)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## 🚀 การติดตั้งและเรียกใช้งาน (Getting Started)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. **Clone Project และติดตั้ง Dependencies:**
+   ```bash
+   npm install
+   ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+2. **ตั้งค่า Environment Variables:**
+   สร้างไฟล์ `.env` ที่ root ของโปรเจค และกำหนดค่าต่างๆ เช่น:
+   ```env
+   DATABASE_URL="mysql://<user>:<password>@<host>:<port>/<dbname>"
+   JWT_SECRET="your-super-secret-jwt-key"
+   ```
+
+3. **เตรียมฐานข้อมูล (Database Setup):**
+   ```bash
+   npx prisma db push
+   # หรือ npx prisma migrate dev (ถ้าต้องการสร้าง migration)
+   ```
+
+4. **เริ่มการทำงานของเซิร์ฟเวอร์ (Development):**
+   ```bash
+   npm run dev
+   ```
+   ระบบจะทำงานที่ [http://localhost:3000](http://localhost:3000) สามารถเปิดเบราว์เซอร์เพื่อทดสอบได้ทันที
+
+---
+
+## 🏗 โครงสร้างฐานข้อมูล (Database Schema)
+*   **User:** เก็บข้อมูลผู้ใช้, สิทธิ์การใช้งาน, สถานะบัญชี
+*   **Room:** เก็บข้อมูลห้องประชุม, ความจุ, สถานะ (Active/Maintenance)
+*   **Booking:** เก็บข้อมูลการจอง, เวลาเริ่ม-จบ, ผู้จอง, ห้องที่จอง, สถานะการจอง
+*   **AuditLog:** เก็บบันทึกประวัติการทำงานต่างๆ ในระบบ

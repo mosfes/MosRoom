@@ -1,0 +1,95 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BOOKER
+}
+
+enum RoomStatus {
+  ACTIVE
+  MAINTENANCE
+  INACTIVE
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  username     String    @unique
+  email        String    @unique
+  passwordHash String
+  department   String?
+  phone        String?
+  role         Role      @default(BOOKER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  bookings     Booking[]
+}
+
+model Room {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  description String?
+  location    String
+  floor       String?
+  capacity    Int
+  equipment   Json
+  status      RoomStatus @default(ACTIVE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  bookings    Booking[]
+
+  @@index([status, capacity])
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  bookingCode     String        @unique
+  title           String
+  purpose         String?
+  attendeeCount   Int
+  startAt         DateTime
+  endAt           DateTime
+  status          BookingStatus @default(PENDING)
+  rejectionReason String?
+  note            String?
+  roomId          String
+  userId          String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  room            Room          @relation(fields: [roomId], references: [id])
+  user            User          @relation(fields: [userId], references: [id])
+
+  @@index([roomId, startAt, endAt])
+  @@index([userId, status])
+  @@index([status, startAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  detail    Json?
+  createdAt DateTime @default(now())
+}
