@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { Button, Tooltip, Spinner } from "@heroui/react";
-import { ChevronLeft, ChevronRight, CalendarDays, Clock, CheckCircle2, Hourglass } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarDays, Clock, CheckCircle2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -79,6 +79,18 @@ interface DragState {
   endSlot: number;
 }
 
+interface TouchDragState {
+  identifier: number;
+  roomId: string;
+  timeline: HTMLElement;
+  startX: number;
+  startY: number;
+  activated: boolean;
+}
+
+const LONG_PRESS_DELAY_MS = 350;
+const TOUCH_MOVE_TOLERANCE_PX = 10;
+
 interface RoomTimelineProps {
   user: { id: string; role: string } | null;
   search?: string;
@@ -92,7 +104,12 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
 
   // Drag state
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const dragStateRef = useRef<DragState | null>(null);
   const isDragging = useRef(false);
+  const touchDrag = useRef<TouchDragState | null>(null);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ignoreMouseUntil = useRef(0);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const dateStr = useMemo(() => formatDate(selectedDate), [selectedDate]);
 
@@ -107,14 +124,19 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
 
   // Current time indicator percent
   const [nowPercent, setNowPercent] = useState<number | null>(null);
+  const [nowTime, setNowTime] = useState("");
 
   useEffect(() => {
     if (!isToday) {
       setNowPercent(null);
+      setNowTime("");
       return;
     }
     const update = () => {
       const now = new Date();
+      setNowTime(
+        `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+      );
       const hours = now.getHours() + now.getMinutes() / 60;
       if (hours >= TIMELINE_START_HOUR && hours <= TIMELINE_END_HOUR) {
         setNowPercent(((hours - TIMELINE_START_HOUR) / TOTAL_HOURS) * 100);
@@ -159,27 +181,33 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
   // --- Drag handlers ---
   const handleDragStart = useCallback((roomId: string, slotIndex: number) => {
     isDragging.current = true;
-    setDragState({ roomId, startSlot: slotIndex, endSlot: slotIndex });
+    const next = { roomId, startSlot: slotIndex, endSlot: slotIndex };
+    dragStateRef.current = next;
+    setDragState(next);
   }, []);
 
   const handleDragMove = useCallback((roomId: string, slotIndex: number) => {
     if (!isDragging.current) return;
     setDragState((prev) => {
       if (!prev || prev.roomId !== roomId) return prev;
-      return { ...prev, endSlot: slotIndex };
+      const next = { ...prev, endSlot: slotIndex };
+      dragStateRef.current = next;
+      return next;
     });
   }, []);
 
   const handleDragEnd = useCallback(() => {
-    if (!isDragging.current || !dragState) {
+    const selection = dragStateRef.current;
+    if (!isDragging.current || !selection) {
       isDragging.current = false;
+      dragStateRef.current = null;
       setDragState(null);
       return;
     }
     isDragging.current = false;
 
-    const minSlot = Math.min(dragState.startSlot, dragState.endSlot);
-    const maxSlot = Math.max(dragState.startSlot, dragState.endSlot);
+    const minSlot = Math.min(selection.startSlot, selection.endSlot);
+    const maxSlot = Math.max(selection.startSlot, selection.endSlot);
 
     const startTimeStr = slotToTimeStr(minSlot);
     const endTimeStr = slotToTimeStr(maxSlot + 1); // +1 because end is exclusive
@@ -193,15 +221,97 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
     end.setHours(Math.floor(endMinutes / 60), endMinutes % 60, 0, 0);
 
     if (!user) {
-      router.push(`/login?callbackUrl=/bookings/new?roomId=${dragState.roomId}`);
+      router.push(`/login?callbackUrl=/bookings/new?roomId=${selection.roomId}`);
     } else {
       router.push(
-        `/bookings/new?roomId=${dragState.roomId}&date=${dateStr}&startTime=${startTimeStr}&endTime=${endTimeStr}`
+        `/bookings/new?roomId=${selection.roomId}&date=${dateStr}&startTime=${startTimeStr}&endTime=${endTimeStr}`
       );
     }
 
+    dragStateRef.current = null;
     setDragState(null);
-  }, [dragState, selectedDate, dateStr, user, router]);
+  }, [selectedDate, dateStr, user, router]);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  }, []);
+
+  const getSlotAtX = useCallback((timeline: HTMLElement, clientX: number) => {
+    const rect = timeline.getBoundingClientRect();
+    const percent = (clientX - rect.left) / rect.width;
+    return Math.max(0, Math.min(TOTAL_SLOTS - 1, Math.floor(percent * TOTAL_SLOTS)));
+  }, []);
+
+  const handleTouchStart = useCallback((e: React.TouchEvent, roomId: string, slotIndex: number) => {
+    if (e.touches.length !== 1) return;
+
+    const timeline = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-timeline-bar]");
+    if (!timeline) return;
+
+    cancelLongPress();
+    ignoreMouseUntil.current = Date.now() + 800;
+    const touch = e.touches[0];
+    touchDrag.current = {
+      identifier: touch.identifier,
+      roomId,
+      timeline,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      activated: false,
+    };
+
+    longPressTimer.current = setTimeout(() => {
+      const pending = touchDrag.current;
+      if (!pending) return;
+      pending.activated = true;
+      handleDragStart(pending.roomId, slotIndex);
+      longPressTimer.current = null;
+    }, LONG_PRESS_DELAY_MS);
+  }, [cancelLongPress, handleDragStart]);
+
+  const handleTouchMove = useCallback((e: TouchEvent) => {
+    const pending = touchDrag.current;
+    if (!pending) return;
+    const touch = Array.from(e.touches).find((item) => item.identifier === pending.identifier);
+    if (!touch) return;
+
+    if (!pending.activated) {
+      const moved = Math.hypot(touch.clientX - pending.startX, touch.clientY - pending.startY);
+      if (moved > TOUCH_MOVE_TOLERANCE_PX) {
+        cancelLongPress();
+        touchDrag.current = null;
+      }
+      return;
+    }
+
+    e.preventDefault();
+    handleDragMove(pending.roomId, getSlotAtX(pending.timeline, touch.clientX));
+  }, [cancelLongPress, getSlotAtX, handleDragMove]);
+
+  const handleTouchEnd = useCallback((e: TouchEvent) => {
+    const pending = touchDrag.current;
+    if (!pending) return;
+    const ended = Array.from(e.changedTouches).some((item) => item.identifier === pending.identifier);
+    if (!ended) return;
+
+    cancelLongPress();
+    touchDrag.current = null;
+    if (pending.activated) {
+      e.preventDefault();
+      handleDragEnd();
+    }
+  }, [cancelLongPress, handleDragEnd]);
+
+  const handleTouchCancel = useCallback(() => {
+    cancelLongPress();
+    touchDrag.current = null;
+    isDragging.current = false;
+    dragStateRef.current = null;
+    setDragState(null);
+  }, [cancelLongPress]);
 
   // Cancel drag on mouse leave from the whole timeline
   const handleMouseLeaveTimeline = useCallback(() => {
@@ -220,6 +330,24 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
     window.addEventListener("mouseup", onMouseUp);
     return () => window.removeEventListener("mouseup", onMouseUp);
   }, [handleDragEnd]);
+
+  useEffect(() => () => cancelLongPress(), [cancelLongPress]);
+
+  // React registers touchmove as passive. A native non-passive listener is needed
+  // to stop horizontal scrolling only after the long press has activated dragging.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    container.addEventListener("touchmove", handleTouchMove, { passive: false });
+    container.addEventListener("touchend", handleTouchEnd, { passive: false });
+    container.addEventListener("touchcancel", handleTouchCancel, { passive: false });
+    return () => {
+      container.removeEventListener("touchmove", handleTouchMove);
+      container.removeEventListener("touchend", handleTouchEnd);
+      container.removeEventListener("touchcancel", handleTouchCancel);
+    };
+  }, [handleTouchMove, handleTouchEnd, handleTouchCancel]);
 
   // Compute drag selection highlight
   const dragHighlight = useMemo(() => {
@@ -302,12 +430,21 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
 
         <div className="flex items-center gap-1.5">
           <span className="inline-block w-4 h-4 rounded-md bg-primary-sky/10 border-2 border-dashed border-primary-sky/40" />
-          <span>ลากเพื่อจอง</span>
+          <span>กดค้างแล้วลากเพื่อจอง</span>
         </div>
         {isToday && (
           <div className="flex items-center gap-1.5">
-            <span className="inline-block w-4 h-0.5 bg-danger-coral" />
-            <span>เวลาปัจจุบัน</span>
+            {nowPercent !== null ? (
+              <>
+                <span className="inline-block w-4 h-0.5 bg-danger-coral" />
+                <span>เวลาปัจจุบัน {nowTime}</span>
+              </>
+            ) : (
+              <>
+                <Clock size={14} />
+                <span>ขณะนี้ {nowTime} น. (นอกช่วงตาราง 08:00–20:00)</span>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -329,7 +466,7 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
           onMouseLeave={handleMouseLeaveTimeline}
         >
           {/* Scrollable container */}
-          <div className="overflow-x-auto">
+          <div ref={scrollContainerRef} className="overflow-x-auto">
             <div className="min-w-[900px]">
               {/* Time header */}
               <div className="flex border-b border-outline sticky top-0 bg-surface z-10">
@@ -372,7 +509,14 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
                   </div>
 
                   {/* Timeline bar */}
-                  <div className="flex-1 relative min-h-[64px]">
+                  <div
+                    data-timeline-bar
+                    className="flex-1 relative min-h-[64px] touch-pan-x"
+                    style={{ WebkitTouchCallout: "none" }}
+                    onContextMenu={(e) => {
+                      if (touchDrag.current) e.preventDefault();
+                    }}
+                  >
                     {/* 30-minute slot grid (invisible click/drag targets) */}
                     {Array.from({ length: TOTAL_SLOTS }).map((_, slotIdx) => {
                       const isHourBoundary = slotIdx % SLOTS_PER_HOUR === 0;
@@ -393,10 +537,12 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
                             width: `${100 / TOTAL_SLOTS}%`,
                           }}
                           onMouseDown={(e) => {
+                            if (Date.now() < ignoreMouseUntil.current) return;
                             e.preventDefault();
                             handleDragStart(room.id, slotIdx);
                           }}
                           onMouseEnter={() => handleDragMove(room.id, slotIdx)}
+                          onTouchStart={(e) => handleTouchStart(e, room.id, slotIdx)}
                           title={`${slotToTimeStr(slotIdx)} - ${slotToTimeStr(slotIdx + 1)}`}
                         />
                       );
@@ -425,8 +571,6 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
 
                       if (widthPercent <= 0) return null;
 
-                      const isApproved = booking.status === "APPROVED";
-
                       return (
                         <Tooltip
                           key={booking.id}
@@ -447,6 +591,7 @@ export default function RoomTimeline({ user, search }: RoomTimelineProps) {
                           delay={200}
                         >
                           <div
+                            data-booking-block
                             className="absolute top-2 bottom-2 rounded-lg flex items-center px-2 overflow-hidden cursor-default z-[5] border transition-shadow hover:shadow-md bg-sky-400/20 border-sky-400/40 text-sky-700"
                             style={{
                               left: `${leftPercent}%`,
